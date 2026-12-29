@@ -253,6 +253,12 @@ For every trial, read and record:
   prompt-quality signal worth noting;
 - that Knight and Suvin results are consistent with the flag-off baseline,
   allowing for ordinary model variation;
+- for the date-aware stage: each premise's `anchor.match_notes`, every entry
+  under `premise_quarantine` and `criterion_adjustments`, the
+  `sf_heinlein_temporal-premises.json` quarantine files, and the kept and
+  quarantined premise counts per story (a high quarantine rate is a
+  prompt-quality signal, and a story whose premises were all quarantined is not
+  the same as a story with no premises);
 - `manifest_snapshot.json` is present and identical to the manifest used;
 - the detailed rendering and comparison table of the trial's sidecars, with a
   failed story showing `Unavailable` and a warning, never a verdict.
@@ -326,3 +332,100 @@ comparison finds a difference that changes the meaning of a condition and a
 `heinlein-five-v2` rubric is minted, rerun the canary. A wording-only change to
 the rubric text changes the Heinlein stage prompt, so earlier Heinlein
 checkpoints are not reused.
+
+## Date-aware stage (opt-in)
+
+`--include-heinlein-temporal` adds a separate stage, `sf_heinlein_temporal`,
+that extracts a story's material premises with their standing timelines and
+judges `essential` and `causal` in the author's frame. It is governed by
+`PROP-LCATS-HEINLEIN-TEMPORAL-REFERENCE` and implemented by `WI-SF-0127`. It
+leaves the five-criterion stage, its prompt and its checkpoints untouched, and
+its live validation is `WI-SF-0131`. That validation's first trial
+(2026-12-14) failed the stage on eight of nine stories because premise quotes
+were not exact copies; `WI-SF-0137` changed premise anchoring and added
+per-premise quarantine (below), so trials run before it are not comparable
+with later ones.
+
+Inputs: `--analysis-date` (default today), `--model-knowledge-cutoff`, and an
+owner-supplied composition interval with `--composition-earliest` and
+`--composition-latest`. With no interval the stage records an unbounded one and
+says so. For a run over several stories, `--composition-dates-file PATH` instead
+gives each story its own interval from an owner-dates file
+(`lcats-composition-dates-v1`, read by
+`lcats.analysis.science_fiction.composition_sources`); a story with no entry gets
+an unbounded interval with a caveat. The file cannot be combined with
+`--composition-earliest` or `--composition-latest`, needs
+`--include-heinlein-temporal`, and is checked for every selected story before any
+model call. The run plan records its path and sha256 and lists the stories it
+dates, the stories it does not, and any story IDs it names that are not in the
+run. Each story's interval is part of that story's date-aware checkpoint, so a
+changed entry reruns only that story's date-aware stage. `human` is copied from this run's Heinlein record when `--include-heinlein`
+is also set and that record is complete and matches the story and evidence set;
+otherwise it is `not_computed` and the stage still runs. The source analysis ID
+is part of the stage checkpoint fingerprint.
+
+After a record is built, its premises are audited against a small curated fact
+table (`lcats.analysis.science_fiction.fact_table`; seeded with Mars, Venus and
+Mercury cases whose cited sources were opened and read). A premise that matches
+one entry and agrees on how the fact ended and when it changed has the periods
+since that change labelled `table_confirmed`; a disagreement, an ambiguous match,
+an empty timeline or a counterfactual premise (`not_comparable`) is recorded
+under `fact_audit`; an unmatched or negated premise is untouched. The audit never
+changes a derived status, and a record with nothing to report has no
+`fact_audit` key. The table is a seed, not an authority, and matches on strict
+term groups because the stage does not supply a stable fact identifier.
+
+Premise anchoring (`WI-SF-0137`). A premise quote is matched only inside the
+paragraph it cites: exactly, then ignoring differences in spaces and line
+breaks, then the same after removing one pair of quotation marks wrapped around
+it. Case, quotation-mark style and dashes are never relaxed, a quote shortened
+with an ellipsis is never accepted, and a premise is never moved to another
+paragraph. A paragraph ID written with fewer digits (`p003`) is read as the
+padded ID (`p00003`) only when that paragraph exists. Each variation used is
+recorded in the anchor's `match_notes`, and the stored quote is the paragraph's
+own text at the stored offset. A premise that still fails, or has missing or
+unexpected keys or invalid values, is quarantined by itself: the record lists
+it under `premise_quarantine` with its reason, and the run writes
+`_quarantine/<run>/<story>/sf_heinlein_temporal-premises.json` and a
+`premises_quarantined` run-log event. References to a quarantined premise are
+removed from `essential` and `causal` and listed under `criterion_adjustments`;
+a `present` criterion left with no premise becomes `ambiguous`. A response that
+is malformed as a whole still fails the stage. The summary and report give each
+story's kept and quarantined premise counts.
+
+Like the Heinlein stage it is rejected on any paid-call backend, with its own
+message, because it adds a model call per story that no approved estimate covers.
+
+Fake-backend smoke (no model):
+
+```bash
+PYTHONPATH=src python experimental/science_fiction_analysis_trial/run_worldcon_spike.py --manifest experimental/science_fiction_analysis_trial/manifests/heinlein_canary_manifest.json --mode smoke --backend fake --include-heinlein --include-heinlein-temporal --analysis-date 2026-11-10 --output-root /tmp/lcats-heinlein-temporal-smoke
+```
+
+It processes both smoke stories and publishes a `heinlein_temporal` record for
+each. The fake response is a fixed placeholder, so its category and verdict say
+nothing about the stage's quality.
+
+The date-aware live validation (`WI-SF-0131`) uses
+`manifests/heinlein_temporal_validation_manifest.json`: nine canary stories with
+expectations the owner re-confirmed before the file was written, and the two
+date-aware controls as its smoke stories. A fake-backend smoke of that manifest
+with the controls' owner dates:
+
+```bash
+PYTHONPATH=src python experimental/science_fiction_analysis_trial/run_worldcon_spike.py --manifest experimental/science_fiction_analysis_trial/manifests/heinlein_temporal_validation_manifest.json --mode smoke --backend fake --include-heinlein --include-heinlein-temporal --analysis-date 2026-12-10 --composition-dates-file experimental/science_fiction_analysis_trial/heinlein_temporal_control_dates.json --output-root /tmp/lcats-wi-sf-0134-smoke
+```
+
+For the canary run, pass `heinlein_temporal_validation_dates.json` instead: it
+dates all nine stories (the seven canary stories, each cited to sources opened
+on 2026-12-11 and accepted by the owner, plus the two control entries copied
+unchanged), so no story is left unbounded. The controls file stays as the
+record of the controls' own dating. A fake-backend check of the full canary set
+with that file:
+
+```bash
+PYTHONPATH=src python experimental/science_fiction_analysis_trial/run_worldcon_spike.py --manifest experimental/science_fiction_analysis_trial/manifests/heinlein_temporal_validation_manifest.json --mode canary --backend fake --include-heinlein --include-heinlein-temporal --analysis-date 2026-12-11 --composition-dates-file experimental/science_fiction_analysis_trial/heinlein_temporal_validation_dates.json --output-root /tmp/lcats-wi-sf-0131-canary-fake
+```
+
+The run plan's `composition_dates` entry should list nine stories with dates
+and none without.

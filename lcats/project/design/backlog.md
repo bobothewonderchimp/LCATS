@@ -485,7 +485,7 @@ scripts switched to `discovery.iter_collection_story_files`; also fixed
 the gitignored `lcats/data/`. A Copilot review round further clarified
 the error message and made `smoke_test.py`'s sample-count check lazy.
 
-### Whether notebooks/ and experiments/ should be librarized — P3, decision not a fix
+### Whether notebooks/ and experiments/ should be librarized — P3, resolved
 
 Open architecture question: should `notebooks/` and `experiments/`
 implementation code move into the installable `lcats` package with unit
@@ -494,6 +494,11 @@ made; explicitly out of scope for `WS-STORY-BUCKET-LAYOUT`. **Next step:**
 this is a proposal-shaped question (affects testing strategy and packaging
 conventions), not a work item — raise via `/lrh-proposal` if/when someone
 wants to press on it.
+
+**Resolved 2026-12-22** by adopting `PROP-EXPERIMENT-AND-NOTEBOOK-LIFECYCLE`.
+Shared experiment logic, and logic that could silently change results, goes in
+the tested library by default. Notebooks are placed by purpose. The moves
+themselves are not done yet.
 
 ---
 
@@ -1235,28 +1240,70 @@ before a release; it prints nothing today.
 **Related:** `project/design/sidecar-kinds-release-rule.md`; `WI-PROMOTE-0117`;
 `WS-SIDECAR-SAFE-PROMOTION`.
 
-### Preserve the 146 original story hashes and add a release-time story-binding check for the seeded genre sidecars — P2, preservation is time-sensitive
+### Story-binding check follow-ups: effective-input hash and `gather` reproducibility — P3
 
-`WI-PROMOTE-0118` found that the original per-story `story_content_hash` values from
-the 2026-08-21 Opus run exist, but only as 146 gitignored checkpoint files
-(`.gitignore:137`) in one sibling worktree (`lcats-special-char-strategy-c18aa7`, under
-`experiments/05_metadata_genre_prefilter/results/full_scan/<collection>__<story>/validation.json`),
-and that all 146 equal the sha256 of today's `story.json` bytes. A fresh clone, `git clean -fdx` or removing
-that worktree loses them, and the committed results hold no hash at all. The
-recommendation (`project/design/genre-sidecar-story-binding.md`) is a side manifest
-of `{lcats_id, story_content_hash}`, compared with the regenerated `data/` at
-release time, with no sidecar schema change.
+The original per-story `story_content_hash` values are preserved: `WI-PROMOTE-0124`
+(PR #533) archived the 146 Opus and 146 gpt-oss:20b checkpoint files under
+`experiments/05_metadata_genre_prefilter/results/full_scan/checkpoint_archive_2026-08-21/`
+and derived `story_hash_baseline.jsonl` (146 rows) from them; `archive_checkpoints.py
+verify` re-checks them.
 
-**First concrete step:** archive the 146 Opus checkpoint files themselves (about
-160 KB in total; `.gitignore:137` matches them, so they need a forced add or an
-ignore exception), and derive the hash manifest from the archived files so the link
-to the model run can be re-checked; a recent precedent is the "preserve staged Opus
-run artifacts" data PR. Then build the comparison as a small tool plus a runbook
-step, using file bytes (conservative: also flags unused fields such as `year`) or an
-effective-input hash over `author`, `url` and the body (exact), never a body hash
-alone (it misses changes the model is shown), decide the re-assess-or-accept
-rule, and measure whether a fresh `lcats gather` reproduces the stored text
-byte-for-byte (not measured here).
+**Built:** `WI-PROMOTE-0133` added the release-time comparison of the regenerated `data/`
+against that baseline, `tools/check_genre_story_binding.py` with tests, as a step in
+`docs/reference/prepare-corpora-release.md` step 3b that states the re-assess-or-accept
+rule. It uses file bytes (conservative: also flags unused fields such as `year`).
+
+**Measured:** `WI-PROMOTE-0135` (`project/design/gather-reproducibility.md`,
+`experiments/11_gather_reproducibility/`) found that a fresh gather does not reproduce
+the assessed files: of 146, 60 identical, 83 differ and 3 are renamed.
+
+**Still open:** an effective-input hash over `author`, `url` and the body
+(exact; never a body hash alone, which misses changes the model is shown); the owner's
+choice among the options in the findings note; and three defects it found: the end-notice
+pattern in `gettenberg/cleanup.py` misses a typographic apostrophe (ebooks 23059, 23365), the `long_odds__haggard` slug collision (1918
+before 2730) and three renamed slugs that orphan their sidecars.
 
 **Related:** `project/design/genre-sidecar-story-binding.md`; `WI-PROMOTE-0118`;
-`WS-SIDECAR-SAFE-PROMOTION`.
+`WI-PROMOTE-0124`; `WI-PROMOTE-0133`; `WS-SIDECAR-SAFE-PROMOTION`.
+
+## From WI-SF-0126 (heinlein_temporal contract, PR #539, merged 2026-11-10)
+
+### `validate_sidecar` raises `TypeError` for an unhashable analysis `status` — P2
+
+`_validate_analyses` in `src/lcats/analysis/science_fiction/sidecar.py` (line 586,
+`status in {"failed", "partial"}`) tests set membership on whatever `status` holds before
+checking it is a string. A hand-edited or corrupted sidecar whose analysis `status` is a
+list or object makes `validate_sidecar` raise `TypeError: unhashable type: 'list'`
+instead of reporting a finding. It is loud, not silent, and it is shared code that predates
+the `heinlein_temporal` kind, which is why PR #539 left it alone (disclosed in the PR body).
+
+**Repro:** assemble a sidecar with any analysis, set that analysis's `status` to `["x"]`,
+call `sidecar.validate_sidecar(data)`.
+
+**First concrete step:** guard the membership test with `_is_non_empty_string(status)`
+(as the neighbouring `ANALYSIS_STATES` check already does), so a non-string status yields
+the existing invalid-status finding; add a test for each analysis kind that shares the
+helper.
+
+**Related:** `WI-SF-0126`; PR #539.
+
+### Decide how a standing timeline treats mixed-granularity boundary dates — P3, decision needed
+
+`validate_timeline` in `src/lcats/analysis/science_fiction/heinlein_temporal.py` rejects
+two adjacent standing periods whose boundaries share a month but are written at different
+granularity, for example `to: 1965` followed by `from: 1965-07`. They really do overlap in
+months, so rejection is defensible, but proposal R1's "compared at the finer granularity"
+wording does not say whether such a boundary should instead be read as touching. Equal
+boundary strings and day-precision pairs in one month (`1965-07-14`, then `1965-07-15`)
+are accepted; the mixed case is the only ambiguous one. A model that writes a coarse
+`to` and a fine `from` would have its whole record rejected.
+
+**First concrete step:** decide the rule (reject and tell the prompt to use one
+granularity per boundary, or read the coarse side at the finer side's granularity), then
+state it in R1 and in the date-aware stage prompt (`_heinlein_temporal_system_prompt` in
+`experimental/science_fiction_analysis_trial/run_worldcon_spike.py`, merged by `WI-SF-0127`,
+which today only tells the model to write the same string on both sides of a shared
+boundary); add a test pair either way. Cheapest evidence: see whether the live run
+(`WI-SF-0131`) ever produces a mixed boundary before writing code.
+
+**Related:** `PROP-LCATS-HEINLEIN-TEMPORAL-REFERENCE` (R1); `WI-SF-0126`; `WI-SF-0127`.
