@@ -1,7 +1,7 @@
 """
-registry.py
+manifest.py
 
-Maintain a persistent registry of stories gathered by LCATS.
+Maintain a persistent manifest of stories gathered by LCATS.
 
 A story is uniquely identified by:
     1. Its normalized filename
@@ -12,9 +12,9 @@ Duplicate handling:
     discard - Reject duplicates.
     warn    - Print a warning but accept duplicates.
 
-The registry is stored in a SQLite database.
+The manifest is stored in a SQLite database.
 
-The registry can also be exported as a human-readable text file.
+The manifest can also be exported as a human-readable text file.
 """
 
 import sqlite3
@@ -23,18 +23,17 @@ import os
 from datetime import datetime
 
 
-DEFAULT_REGISTRY = "lcats_registry.db"  # ~/LCATS-newest/LCATS/lcats/lcats_registry.db"
+DEFAULT_MANIFEST = "lcats_manifest.db"    # ~/LCATS-newest/LCATS/lcats/lcats_manifest.db"
 
 
-def _connect(registry=DEFAULT_REGISTRY):
+def _connect(manifest=DEFAULT_MANIFEST):
     """
-    Open the registry database, creating it if necessary.
+    Open the manifest database, creating it if necessary.
     """
 
-    conn = sqlite3.connect(registry)
+    conn = sqlite3.connect(manifest)
 
-    conn.execute(
-        """
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS stories (
             filename TEXT NOT NULL,
             authors TEXT NOT NULL,
@@ -42,8 +41,7 @@ def _connect(registry=DEFAULT_REGISTRY):
             date_added TEXT,
             PRIMARY KEY (filename, authors)
         )
-    """
-    )
+    """)
 
     conn.commit()
 
@@ -66,7 +64,11 @@ def _normalize_authors(authors):
         authors = [authors]
 
     normalized = sorted(
-        set(str(author).strip().casefold() for author in authors if str(author).strip())
+        set(
+            str(author).strip().casefold()
+            for author in authors
+            if str(author).strip()
+        )
     )
 
     return json.dumps(normalized)
@@ -79,12 +81,14 @@ def _normalize_filename(filename):
     Removes directory paths and ignores capitalization.
     """
 
-    return os.path.basename(os.fspath(filename)).strip().casefold()
+    return os.path.basename(
+        os.fspath(filename)
+    ).strip().casefold()
 
 
-def check_story(filename, authors, registry=DEFAULT_REGISTRY):
+def check_story(filename, authors, manifest=DEFAULT_MANIFEST):
     """
-    Return True if the story is already in the registry.
+    Return True if the story is already in the manifest.
 
     Parameters
     ----------
@@ -94,8 +98,8 @@ def check_story(filename, authors, registry=DEFAULT_REGISTRY):
     authors : str or list
         Author last names.
 
-    registry : str
-        SQLite registry database filename.
+    manifest : str
+        SQLite manifest database filename.
 
     Returns
     -------
@@ -106,23 +110,21 @@ def check_story(filename, authors, registry=DEFAULT_REGISTRY):
     filename = _normalize_filename(filename)
     authors = _normalize_authors(authors)
 
-    with _connect(registry) as conn:
+    with _connect(manifest) as conn:
 
-        result = conn.execute(
-            """
+        result = conn.execute("""
             SELECT 1
             FROM stories
             WHERE filename = ? AND authors = ?
-        """,
-            (filename, authors),
-        ).fetchone()
+        """, (filename, authors)).fetchone()
 
     return result is not None
 
 
-def add_story(filename, authors, source=None, registry=DEFAULT_REGISTRY):
+def add_story(filename, authors, source=None,
+              manifest=DEFAULT_MANIFEST):
     """
-    Add a story to the registry.
+    Add a story to the manifest.
 
     Parameters
     ----------
@@ -135,8 +137,8 @@ def add_story(filename, authors, source=None, registry=DEFAULT_REGISTRY):
     source : str, optional
         Name of the gathering function or source.
 
-    registry : str
-        SQLite registry database filename.
+    manifest : str
+        SQLite manifest database filename.
 
     Returns
     -------
@@ -148,28 +150,29 @@ def add_story(filename, authors, source=None, registry=DEFAULT_REGISTRY):
     filename = _normalize_filename(filename)
     authors = _normalize_authors(authors)
 
-    with _connect(registry) as conn:
+    with _connect(manifest) as conn:
 
-        cursor = conn.execute(
-            """
+        cursor = conn.execute("""
             INSERT OR IGNORE INTO stories
             (filename, authors, source, date_added)
             VALUES (?, ?, ?, ?)
-        """,
-            (filename, authors, source, datetime.now().isoformat()),
-        )
+        """, (
+            filename,
+            authors,
+            source,
+            datetime.now().isoformat()
+        ))
 
         return cursor.rowcount == 1
 
 
-def check_and_add(
-    filename, authors, mode="warn", source=None, registry=DEFAULT_REGISTRY
-):
+def check_and_add(filename, authors, mode="warn",
+                  source=None, manifest=DEFAULT_MANIFEST):
     """
     Check whether a story has already been encountered.
 
     If the story has not been encountered, it is added
-    to the registry.
+    to the manifest.
 
     If the story already exists, the specified duplicate
     handling policy is applied.
@@ -190,8 +193,8 @@ def check_and_add(
     source : str, optional
         Name of the gathering function or source.
 
-    registry : str
-        SQLite registry database filename.
+    manifest : str
+        SQLite manifest database filename.
 
     Returns
     -------
@@ -201,26 +204,25 @@ def check_and_add(
     """
 
     if mode not in ("ignore", "discard", "warn"):
-        raise ValueError("mode must be 'ignore', 'discard', or 'warn'")
+        raise ValueError(
+            "mode must be 'ignore', 'discard', or 'warn'"
+        )
 
     filename_normalized = _normalize_filename(filename)
     authors_normalized = _normalize_authors(authors)
 
-    with _connect(registry) as conn:
+    with _connect(manifest) as conn:
 
-        cursor = conn.execute(
-            """
+        cursor = conn.execute("""
             INSERT OR IGNORE INTO stories
             (filename, authors, source, date_added)
             VALUES (?, ?, ?, ?)
-        """,
-            (
-                filename_normalized,
-                authors_normalized,
-                source,
-                datetime.now().isoformat(),
-            ),
-        )
+        """, (
+            filename_normalized,
+            authors_normalized,
+            source,
+            datetime.now().isoformat()
+        ))
 
         # New story successfully inserted.
 
@@ -234,44 +236,50 @@ def check_and_add(
 
         if mode == "warn":
 
-            previous = conn.execute(
-                """
+            previous = conn.execute("""
                 SELECT source
                 FROM stories
                 WHERE filename = ? AND authors = ?
-            """,
-                (filename_normalized, authors_normalized),
-            ).fetchone()
+            """, (
+                filename_normalized,
+                authors_normalized
+            )).fetchone()
 
             previous_source = previous[0] if previous else None
 
-            print(f"WARNING: Duplicate story detected: " f"{filename} by {authors}")
+            print(
+                f"WARNING: Duplicate story detected: "
+                f"{filename} by {authors}"
+            )
 
             if previous_source:
-                print(f"    Previously gathered from: " f"{previous_source}")
+                print(
+                    f"    Previously gathered from: "
+                    f"{previous_source}"
+                )
 
             if source:
-                print(f"    Current source: {source}")
+                print(
+                    f"    Current source: {source}"
+                )
 
         return True
 
 
-def export_registry(
-    output_file="lcats_registry.tsv",
-    registry=DEFAULT_REGISTRY,
-    include_source=False,
-    format="tsv",
-):
+def export_manifest(output_file="lcats_manifest.tsv",
+                    manifest=DEFAULT_MANIFEST,
+                    include_source=False,
+                    format="tsv"):
     """
-    Export the registry database to a human-readable text file.
+    Export the manifest database to a human-readable text file.
 
     Parameters
     ----------
     output_file : str
-        Filename for the exported registry.
+        Filename for the exported manifest.
 
-    registry : str
-        SQLite registry database filename.
+    manifest : str
+        SQLite manifest database filename.
 
     include_source : bool
         Whether to include the original gathering source.
@@ -287,17 +295,17 @@ def export_registry(
     """
 
     if format not in ("tsv", "text"):
-        raise ValueError("format must be 'tsv' or 'text'")
+        raise ValueError(
+            "format must be 'tsv' or 'text'"
+        )
 
-    with _connect(registry) as conn:
+    with _connect(manifest) as conn:
 
-        stories = conn.execute(
-            """
+        stories = conn.execute("""
             SELECT filename, authors, source
             FROM stories
             ORDER BY filename, authors
-        """
-        ).fetchall()
+        """).fetchall()
 
     with open(output_file, "w", encoding="utf-8") as output:
 
@@ -312,61 +320,69 @@ def export_registry(
 
             for filename, authors_json, source in stories:
 
-                authors = ", ".join(json.loads(authors_json))
+                authors = ", ".join(
+                    json.loads(authors_json)
+                )
 
                 row = [filename, authors]
 
                 if include_source:
                     row.append(source or "")
 
-                output.write("\t".join(row) + "\n")
+                output.write(
+                    "\t".join(row) + "\n"
+                )
 
         else:
 
             for filename, authors_json, source in stories:
 
-                authors = ", ".join(json.loads(authors_json))
+                authors = ", ".join(
+                    json.loads(authors_json)
+                )
 
-                output.write(f"Filename: {filename}\n")
+                output.write(
+                    f"Filename: {filename}\n"
+                )
 
-                output.write(f"Authors:  {authors}\n")
+                output.write(
+                    f"Authors:  {authors}\n"
+                )
 
                 if include_source:
-                    output.write(f"Source:   {source or ''}\n")
+                    output.write(
+                        f"Source:   {source or ''}\n"
+                    )
 
                 output.write("\n")
 
     return len(stories)
 
 
-def clear_registry(registry=DEFAULT_REGISTRY):
+def clear_manifest(manifest=DEFAULT_MANIFEST):
     """
-    Remove all entries from the registry.
+    Remove all entries from the manifest.
 
     The SQLite database and table remain intact.
     """
 
-    with _connect(registry) as conn:
+    with _connect(manifest) as conn:
 
-        conn.execute(
-            """
+        conn.execute("""
             DELETE FROM stories
-        """
-        )
+        """)
 
 
-def registry_count(registry=DEFAULT_REGISTRY):
+def manifest_count(manifest=DEFAULT_MANIFEST):
     """
-    Return the number of unique stories in the registry.
+    Return the number of unique stories in the manifest.
     """
 
-    with _connect(registry) as conn:
+    with _connect(manifest) as conn:
 
-        result = conn.execute(
-            """
+        result = conn.execute("""
             SELECT COUNT(*)
             FROM stories
-        """
-        ).fetchone()
+        """).fetchone()
 
     return result[0]

@@ -11,25 +11,25 @@ MEN_WITHOUT_WOMEN_GUTENBERG = (
 
 
 MEN_WITHOUT_WOMEN_HEADINGS = [
-    ("the_undefeated", "THE UNDEFEATED", "Hemingway - the Undefeated"),
+    ("undefeated", "THE UNDEFEATED", "Hemingway - the Undefeated"),
     ("in_another_country", "IN ANOTHER COUNTRY", "Hemingway - In Another Country"),
     (
         "hills_like_white_elephants",
         "HILLS LIKE WHITE ELEPHANTS",
         "Hemingway - Hills Like White Elephants",
     ),
-    ("the_killers", "THE KILLERS", "Hemingway - the Killers"),
+    ("killers", "THE KILLERS", "Hemingway - the Killers"),
     (
         "che_ti_dice_la_patria?",
         "CHE TI DICE LA PATRIA?",
         "Hemingway - Che Ti Dice La Patria?",
     ),
     ("fifty_grand", "FIFTY GRAND", "Hemingway - Fifty Grand"),
-    ("a_simple_enquiry", "A SIMPLE ENQUIRY", "Hemingway - a Simple Enquiry"),
+    ("simple_enquiry", "A SIMPLE ENQUIRY", "Hemingway - a Simple Enquiry"),
     ("ten_indians", "TEN INDIANS", "Hemingway - Ten Indians"),
-    ("a_canary_for_one", "A CANARY FOR ONE", "Hemingway - a Canary For One"),
-    ("an_alpine_idyll", "AN ALPINE IDYLL", "Hemingway - An Alpine Idyll"),
-    ("a_pursuit_race", "A PURSUIT RACE", "Hemingway - a Pursuit Race"),
+    ("canary_for_one", "A CANARY FOR ONE", "Hemingway - a Canary For One"),
+    ("alpine_idyll", "AN ALPINE IDYLL", "Hemingway - An Alpine Idyll"),
+    ("pursuit_race", "A PURSUIT RACE", "Hemingway - a Pursuit Race"),
     ("to-day_is_friday", "TO-DAY IS FRIDAY", "Hemingway - To-day is Friday"),
     ("banal_story", "BANAL STORY", "Hemingway - Banal Story"),
     ("now_i_lay_me", "NOW I LAY ME", "Hemingway - Now I Lay Me"),

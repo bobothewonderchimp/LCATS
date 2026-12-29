@@ -11,15 +11,15 @@ THE_HAPPY_PRINCE_GUTENBERG = (
 
 
 THE_HAPPY_PRINCE_HEADINGS = [
-    ("the_happy_prince", "The Happy Prince", "Wilde - the Happy Prince"),
+    ("happy_prince", "The Happy Prince", "Wilde - the Happy Prince"),
     (
-        "the_nightingale_and_the_rose",
+        "nightingale_and_the_rose",
         "The Nightingale and the Rose",
         "Wilde - the Nightingale And the Rose",
     ),
-    ("the_selfish_giant", "The Selfish Giant", "Wilde - the Selfish Giant"),
-    ("the_devoted_friend", "The Devoted Friend", "Wilde - the Devoted Friend"),
-    ("the_remarkable_rocket", "The Remarkable Rocket", "Wilde - the Remarkable Rocket"),
+    ("selfish_giant", "The Selfish Giant", "Wilde - the Selfish Giant"),
+    ("devoted_friend", "The Devoted Friend", "Wilde - the Devoted Friend"),
+    ("remarkable_rocket", "The Remarkable Rocket", "Wilde - the Remarkable Rocket"),
 ]
 
 
